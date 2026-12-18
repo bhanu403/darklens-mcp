@@ -228,6 +228,39 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "darklens_preflight_audit",
+        description:
+          "Run a Store Pre-Flight submission check for Apple App Store, Google Play Store, Shopify App Store, WooCommerce Marketplace, or Chrome Web Store using local manifests, source code, or live compliance URLs before submitting for review.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            targetStore: {
+              type: "string",
+              enum: ["apple", "google_play", "shopify", "woocommerce", "chrome"],
+              description: "Target app or extension store.",
+            },
+            appName: { type: "string", description: "Application or plugin name." },
+            privacyUrl: { type: "string", description: "Public HTTPS Privacy Policy URL." },
+            supportUrl: { type: "string", description: "Public Support URL." },
+            deletionUrl: { type: "string", description: "Google Play public Web Account Deletion URL." },
+            appUrl: { type: "string", description: "Shopify Embedded App URL (for CSP/latency verification)." },
+            gdprWebhookUrl: { type: "string", description: "Shopify GDPR webhook endpoint URL (for HTTP 401 HMAC verification)." },
+            listingTitle: { type: "string", description: "Store listing title." },
+            listingDescription: { type: "string", description: "Store listing description copy." },
+            notesForReviewer: { type: "string", description: "Reviewer test credentials & instructions." },
+            manifestContent: {
+              type: "string",
+              description: "Contents of Info.plist, PrivacyInfo.xcprivacy, AndroidManifest.xml, shopify.app.toml, or manifest.json.",
+            },
+            sourceSnippet: {
+              type: "string",
+              description: "Relevant auth, paywall, subscription, deletion, or plugin PHP/Swift/Dart/JS code.",
+            },
+          },
+          required: ["targetStore"],
+        },
+      },
+      {
         name: "darklens_get_fair_pattern_guide",
         description:
           "Retrieve regulatory compliance rules, legal citations (FTC Act Sec. 5, GDPR Art. 25, EU DSA Art. 25, CCPA), and compliant UI/UX alternatives for specific deceptive design categories.",
@@ -250,7 +283,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
   const apiKey = getApiKey();
 
-  if (!apiKey && name !== "darklens_get_fair_pattern_guide") {
+  if (!apiKey && name !== "darklens_get_fair_pattern_guide" && name !== "darklens_preflight_audit") {
     return {
       isError: true,
       content: [
@@ -277,6 +310,56 @@ Generate an API key at https://darklens.dev/dashboard and subscribe to Agency or
       }
       const targetUrl = typeof url === "string" && url.trim() ? url.trim() : "https://localhost:3000";
       return await callDarkLensScanApi({ apiKey, url: targetUrl, rawHtml, threshold, failOn });
+    }
+
+    if (name === "darklens_preflight_audit") {
+      const {
+        targetStore = "apple",
+        appName = "",
+        privacyUrl = "",
+        supportUrl = "",
+        deletionUrl = "",
+        appUrl = "",
+        gdprWebhookUrl = "",
+        listingTitle = "",
+        listingDescription = "",
+        notesForReviewer = "",
+        manifestContent = "",
+        sourceSnippet = "",
+      } = args || {};
+
+      const apiBaseUrl = String(process.env.DARKLENS_API_URL || "https://darklens.dev").replace(/\/+$/, "");
+      const payload = {
+        appName,
+        privacyUrl,
+        supportUrl,
+        deletionUrl,
+        appUrl,
+        gdprWebhookUrl,
+        listingTitle,
+        listingDescription,
+        notesForReviewer,
+        infoPlistRaw: targetStore === "apple" ? manifestContent : "",
+        privacyManifestRaw: targetStore === "apple" && manifestContent.includes("NSPrivacy") ? manifestContent : "",
+        androidManifestRaw: targetStore === "google_play" ? manifestContent : "",
+        tomlRaw: targetStore === "shopify" ? manifestContent : "",
+        manifestRaw: targetStore === "chrome" ? manifestContent : "",
+        sourceText: sourceSnippet,
+      };
+
+      const reqHeaders = {
+        "Content-Type": "application/json",
+        "User-Agent": `darklens-mcp/${PKG_VERSION}`,
+      };
+      if (apiKey) reqHeaders["Authorization"] = `Bearer ${apiKey}`;
+
+      const res = await fetch(`${apiBaseUrl}/api/preflight/scan`, {
+        method: "POST",
+        headers: reqHeaders,
+        body: JSON.stringify({ targetStore, mode: apiKey ? "full" : "static_only", payload }),
+      });
+      const text = await res.text();
+      return { content: [{ type: "text", text }] };
     }
 
     if (name === "darklens_get_fair_pattern_guide") {
@@ -315,8 +398,8 @@ Generate an API key at https://darklens.dev/dashboard and subscribe to Agency or
         },
         roach_motel: {
           issue: "Making account cancellation significantly harder than initial signup (e.g. phone-call required to cancel an online subscription).",
-          regulation: "FTC Click-to-Cancel Rule (2024)",
-          fairPattern: "Provide a 1-click or 2-click digital cancellation path through the web dashboard without phone calls or chat-support friction.",
+          regulation: "US ROSCA, FTC Act Section 5, State Automatic Renewal Laws (CA/NY), EU DSA Art. 25, UK DMCCA",
+          fairPattern: "Provide a 1-click or 2-click digital cancellation path through the web/app dashboard without phone calls or chat-support friction.",
         },
       };
 

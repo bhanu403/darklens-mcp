@@ -1,7 +1,7 @@
 {
   "name": "darklens-mcp",
-  "version": "1.0.2",
-  "description": "DarkLens Model Context Protocol (MCP) Server: Real-time dark pattern and compliance auditing for AI coding agents (Cursor, Windsurf, Claude Desktop, Lovable).",
+  "version": "1.1.0",
+  "description": "DarkLens MCP Server: Real-time dark pattern auditing and 5-Store Pre-Flight verification (Apple, Play, Shopify, WooCommerce, Chrome) for AI coding agents.",
   "type": "module",
   "main": "bin/index.js",
   "bin": {
@@ -31,6 +31,9 @@
     "ai-agent",
     "lovable",
     "devsecops",
+    "preflight",
+    "app-store",
+    "google-play",
     "darklens"
   ],
   "author": "DarkLens <support@darklens.dev> (https://darklens.dev)",
